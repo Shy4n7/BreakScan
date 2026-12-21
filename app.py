@@ -296,34 +296,35 @@ SUMMARY: <one sentence describing total blast radius>"""
     # Step 4: Parse and display results
     if parse_button and response_text.strip():
         try:
-            parsed_report = parse_impact_report(response_text)
-            
-            st.divider()
-            st.subheader("📊 Impact Analysis Results")
-            
-            # Render cards
-            render_impact_cards(parsed_report)
-            
-            # Export button
-            st.divider()
-            if st.button("📥 Export Report as Markdown"):
-                change_desc = st.session_state.get("change_description", "")
-                target = st.session_state.get("target_file", "")
-                markdown_report = export_report_markdown(parsed_report, change_desc, target)
-                
-                st.download_button(
-                    label="⬇️ Download Report",
-                    data=markdown_report,
-                    file_name=f"breakscan_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md",
-                    mime="text/markdown"
-                )
-        
+            # Kept in session state so the report survives the rerun that every click causes
+            st.session_state.parsed_report = parse_impact_report(response_text)
         except Exception as e:
             st.error(f"❌ Error parsing response: {e}")
             st.exception(e)
     
     elif parse_button:
         st.warning("⚠️ Please paste Bob's response first")
+    
+    parsed_report = st.session_state.get("parsed_report")
+    if parsed_report:
+        st.divider()
+        st.subheader("📊 Impact Analysis Results")
+        
+        # Render cards
+        render_impact_cards(parsed_report)
+        
+        # Export button
+        st.divider()
+        st.download_button(
+            label="📥 Export Report as Markdown",
+            data=export_report_markdown(
+                parsed_report,
+                st.session_state.get("change_description", ""),
+                st.session_state.get("target_file", ""),
+            ),
+            file_name=f"breakscan_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md",
+            mime="text/markdown"
+        )
     
     # Footer
     st.divider()
