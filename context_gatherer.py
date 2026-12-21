@@ -16,15 +16,15 @@ from typing import Dict, List, Set, Tuple, Optional
 IGNORE_PATTERNS = {
     ".git", "__pycache__", "node_modules", ".venv", "venv",
     "build", "dist", ".pytest_cache", ".mypy_cache", "htmlcov",
-    ".tox", ".eggs", "*.egg-info"
+    ".tox", ".eggs"
 }
 
 
 def should_ignore(path: str) -> bool:
-    """Check if a path should be ignored based on IGNORE_PATTERNS."""
+    """Check if a path, relative to the repo root, should be ignored."""
     path_parts = Path(path).parts
     for part in path_parts:
-        if part in IGNORE_PATTERNS or part.startswith('.') and part != '.bob':
+        if part in IGNORE_PATTERNS or part.endswith('.egg-info') or (part.startswith('.') and part != '.bob'):
             return True
     return False
 
@@ -44,12 +44,12 @@ def scan_repository(repo_path: str) -> List[str]:
     
     for root, dirs, filenames in os.walk(repo_path):
         # Remove ignored directories from dirs list (modifies in-place)
-        dirs[:] = [d for d in dirs if not should_ignore(os.path.join(root, d))]
+        dirs[:] = [d for d in dirs if not should_ignore(os.path.relpath(os.path.join(root, d), repo_path))]
         
         for filename in filenames:
             full_path = os.path.join(root, filename)
-            if not should_ignore(full_path):
-                rel_path = os.path.relpath(full_path, repo_path)
+            rel_path = os.path.relpath(full_path, repo_path)
+            if not should_ignore(rel_path):
                 files.append(rel_path)
     
     return sorted(files)

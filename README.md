@@ -1,144 +1,91 @@
-# BreakScan — AI-Powered Impact Analysis
+# BreakScan
 
-> Built with IBM Bob · IBM Bob Hackathon 2026
+**Describe a code change and get a report of what it would break, using repository context from Python's `ast` module and reasoning from IBM Bob.**
 
-Predict what breaks before you change code.
+Built for the IBM Bob Hackathon 2026.
 
-BreakScan uses IBM Bob's full-repository reasoning to produce a ranked impact report — direct crashes, behavioral failures, and confirmed safe files — color-coded and ready in seconds.
+![BreakScan impact report for removing lag_7 from DemandSense](demo/demo.PNG)
 
----
+[Watch the demo on Loom](https://www.loom.com/share/e1da4a232c9f40d587be5c565b3ab466)
 
-## Demo
+## Why
 
-[Watch Demo on Loom](https://www.loom.com/share/e1da4a232c9f40d587be5c565b3ab466)
+Import checkers find direct links between files. They do not notice that a model trained on 10 features will fail when it receives 9, or that a test using a mock still passes while the real endpoint is broken. BreakScan collects the context an AI assistant needs to reason about effects like these.
 
-**Change analyzed:** Remove `lag_7` from `FEATURE_COLS` in `lib/predict_forecast.py`
+## Features
 
-| Severity | Count | Example |
-|----------|-------|---------|
-| Direct Breaks | 8 | `api/forecast.py` crashes with shape mismatch |
-| Indirect Breaks | 9 | 7 test files pass but miss the production bug |
-| Safe | 20+ | `api/anomalies.py`, `frontend/`, `server.py` |
+- **Repository scan** that lists files and skips folders such as `node_modules` and `.venv`
+- **Dependency map** of which Python files import the target file, and which files it imports
+- **Ready-made prompt** with the file tree, dependencies, related tests, project rules and source code
+- **Colour-coded report** that groups files into direct breaks, indirect breaks and safe
+- **Markdown export** of the finished report
 
-**Summary:** Removing `lag_7` breaks all 3 forecast API endpoints, invalidates all 60 trained models, and creates silent test failures across 7 test files that will pass but not catch the production bug.
+## How it works
 
----
-
-## Why This Matters
-
-When a developer changes a function, column name, or API route — things break silently.
-
-Static analysis tools catch import errors. They don't catch:
-- A model trained on 10 features receiving 9 at inference
-- Test mocks that pass but don't reflect production behavior
-- An API endpoint two hops away from the changed function
-
-BreakScan uses Bob to reason about behavioral impact across the entire codebase — not just import tracing.
-
----
-
-## How It Works
-
-```
-Developer describes a change
-        |
-BreakScan scans the repo (file tree + AST imports + AGENTS.md rules)
-        |
-Generates a context-rich prompt for IBM Bob
-        |
-Bob reasons across the full codebase
-        |
-BreakScan parses Bob's response
-        |
-Color-coded impact report: Direct Breaks / Indirect Breaks / Safe
+```mermaid
+flowchart TD
+    A[Describe the change] --> B[Scan files and imports]
+    B --> C[Build prompt]
+    C -->|You copy and paste| D[IBM Bob]
+    D -->|You paste the reply back| E[Parse report]
+    E --> F[Direct breaks, indirect breaks, safe]
 ```
 
----
+BreakScan does not call an AI model itself. You paste the prompt into Bob, then paste the reply back.
 
-## Setup
+## Tech stack
+
+Python (`ast`, `os.walk`, `re`), Streamlit, IBM Bob
+
+## How to run
+
+You need Python 3.10 or newer.
 
 ```bash
-git clone https://github.com/Shy4n7/BreakScan
+git clone https://github.com/Shy4n7/BreakScan.git
 cd BreakScan
-pip install streamlit
+pip install -r requirements.txt
 streamlit run app.py
 ```
 
----
+1. Enter the repository path, the file you plan to change, and a description of the change.
+2. Click **Analyze Impact** and copy the prompt into IBM Bob.
+3. Paste the reply into BreakScan and click **Parse & Display Report**.
 
-## Usage
+To print the collected context without the web app:
 
-1. Enter your repository path
-2. Enter the file you want to change (optional but recommended)
-3. Describe the change in plain English
-4. Click Analyze Impact — BreakScan generates a Bob-ready prompt
-5. Paste the prompt into IBM Bob
-6. Paste Bob's response back into BreakScan
-7. Click Parse & Display Report
-
----
-
-## Architecture
-
-```
-BreakScan/
-├── app.py                  # Streamlit UI — input, prompt generation, parser, cards
-├── context_gatherer.py     # Repo scanner — file tree, AST imports, AGENTS.md reader
-└── requirements.txt        # streamlit only
+```bash
+python context_gatherer.py <repo_path> [target_file]
 ```
 
-**context_gatherer.py** does the heavy lifting:
-- Scans entire repo file tree
-- Parses Python imports with the `ast` module — builds bidirectional dependency map
-- Reads `AGENTS.md` and `.bob/rules-*/` files for architectural context
-- Injects target file content and all direct dependent file contents into the prompt
+## Example result
 
-**app.py** handles:
-- Prompt generation with full repo context injected
-- Regex parser for Bob's structured IMPACT REPORT format
-- Edge case: SAFE items containing "but will be incompatible" are auto-promoted to INDIRECT BREAKS
-- Markdown export of the full report
+The change was removing `lag_7` from `FEATURE_COLS` in [DemandSense](https://github.com/Shy4n7/DemandSense). Bob reported:
 
----
+| Group | Count | Example |
+|---|---|---|
+| Direct breaks | 8 | `api/forecast.py` fails with a feature count mismatch |
+| Indirect breaks | 9 | 7 test files that still pass but miss the problem |
+| Safe | 20+ | `api/anomalies.py`, `server.py` |
 
-## What Bob Does That Grep Cannot
+The full report is in [`examples/sample_report.md`](examples/sample_report.md). These are the model's predictions. They were not checked by making the change and running the code.
 
-Grep finds where a function is imported.
+## Limitations
 
-Bob reasons that:
-- A model trained on a specific feature set breaks at inference even if the import chain looks intact
-- Test files that mock the old behavior will pass but silently miss the production failure
-- An API endpoint affected two hops away is still a direct break for the end user
+- Import tracing covers Python only, and does not follow relative imports by level.
+- Files that import the target are cut to 2,000 characters each in the prompt.
+- The parser expects Bob's reply in the exact format the prompt asks for.
 
----
+## How Bob was used
 
-## Demo Target
+IBM Bob wrote most of `context_gatherer.py` and `app.py` during the hackathon, and ran the impact analyses. The session log is in [`bob_session_export/`](bob_session_export/bob_session_log.md).
 
-Analyzed against: https://github.com/Shy4n7/DemandSense
+## What I learned
 
-A production ML demand forecasting system — XGBoost + Isolation Forest,
-deployed on Vercel with 20 products, 60 trained models, and a full React frontend.
+- An AI model gives a more useful impact report when it gets the import graph, tests and project rules along with the source.
+- Asking for a strict output format makes a free-text reply easy to parse.
+- Streamlit reruns the whole script on every click, so results have to be kept in session state.
 
----
+## License
 
-## Tech Stack
-
-| Layer | Technology |
-|-------|------------|
-| UI | Streamlit |
-| Repo Analysis | Python ast, os.walk |
-| AI Reasoning | IBM Bob (Roo Code) |
-| Parsing | Python re |
-| Language | Python 3.11+ |
-
----
-
-## Bob's Role
-
-Bob was used to:
-1. Analyze the DemandSense repository and generate AGENTS.md with non-obvious architectural discoveries
-2. Write context_gatherer.py — the repo scanning and dependency mapping engine
-3. Write app.py — the full Streamlit application with parser
-4. Perform live impact analysis across 3 real change scenarios during development
-
-All Bob sessions are documented in bob_session_export/.
+[MIT](LICENSE)
